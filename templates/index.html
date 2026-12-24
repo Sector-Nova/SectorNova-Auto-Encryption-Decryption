@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SECURE-CORE // Automated Encryption & Decryption Dashboard</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        cyber: {
+                            black: '#030712',
+                            dark: '#0a0f1d',
+                            panel: '#0f172a',
+                            border: '#1e293b',
+                            green: '#00ff66',
+                            cyan: '#00f0ff',
+                            amber: '#ffb703',
+                            red: '#ff0055',
+                            purple: '#9d4edd'
+                        }
+                    },
+                    fontFamily: {
+                        mono: ['"Share Tech Mono"', '"Fira Code"', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>
+        body {
+            font-family: 'Share Tech Mono', monospace;
+            background-color: #030712;
+            color: #00ff66;
+            overflow-x: hidden;
+        }
+        /* CRT Scanline Effect */
+        .crt::before {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            z-index: 99999;
+            background-size: 100% 3px, 3px 100%;
+            pointer-events: none;
+        }
+        /* Matrix Canvas */
+        #matrix-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.15;
+            pointer-events: none;
+        }
+        /* Glow Effects */
+        .neon-glow-green {
+            box-shadow: 0 0 15px rgba(0, 255, 102, 0.3), inset 0 0 10px rgba(0, 255, 102, 0.1);
+        }
+        .neon-glow-cyan {
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.3), inset 0 0 10px rgba(0, 240, 255, 0.1);
+        }
+        .text-glow {
+            text-shadow: 0 0 8px rgba(0, 255, 102, 0.6);
+        }
+        .text-glow-cyan {
+            text-shadow: 0 0 8px rgba(0, 240, 255, 0.6);
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0a0f1d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #00ff66;
+        }
+    </style>
+</head>
+<body class="crt min-h-screen flex flex-col selection:bg-cyber-green selection:text-black" x-data="dashboardApp()">
+
+    <!-- Matrix Rain Background -->
+    <canvas id="matrix-canvas"></canvas>
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-cyber-border bg-cyber-dark/80 backdrop-blur-md sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-3 h-3 bg-cyber-green rounded-full animate-ping"></div>
+                <h1 class="text-xl md:text-2xl font-bold tracking-wider text-glow flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-cyber-cyan"></i> 
+                    SECURE-CORE <span class="text-xs px-2 py-0.5 border border-cyber-green/50 rounded bg-cyber-green/10 text-cyber-green">v2.4.0</span>
+                </h1>
+            </div>
+            
+            <!-- Live Telemetry Badges -->
+            <div class="flex flex-wrap items-center gap-4 text-xs">
+                <div class="flex items-center gap-1.5 px-3 py-1 bg-cyber-panel border border-cyber-border rounded">
+                    <span class="text-gray-400">STATUS:</span>
+                    <span class="text-cyber-green font-bold flex items-center gap-1">
+                        <i class="fa-solid fa-circle text-[8px] animate-pulse"></i> ONLINE
+                    </span>
+                </div>
+                <div class="flex items-center gap-1.5 px-3 py-1 bg-cyber-panel border border-cyber-border rounded">
+                    <span class="text-gray-400">THREAT:</span>
+                    <span class="text-cyber-cyan font-bold" x-text="stats.threat_level || 'LOW'">LOW</span>
+                </div>
+                <div class="flex items-center gap-1.5 px-3 py-1 bg-cyber-panel border border-cyber-border rounded">
+                    <span class="text-gray-400">CPU:</span>
+                    <span class="text-cyber-amber font-bold" x-text="stats.cpu_load || '18%'">18%</span>
+                </div>
+                <div class="flex items-center gap-1.5 px-3 py-1 bg-cyber-panel border border-cyber-border rounded">
+                    <span class="text-gray-400">CLOCK:</span>
+                    <span class="text-cyber-cyan font-bold" x-text="currentTime">00:00:00</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="bg-cyber-dark/60 border-b border-cyber-border px-4">
+        <div class="max-w-7xl mx-auto flex overflow-x-auto gap-2 py-2">
+            <button @click="activeTab = 'auto'" :class="activeTab === 'auto' ? 'bg-cyber-cyan/25 text-cyber-cyan border-cyber-cyan neon-glow-cyan' : 'text-gray-400 border-transparent hover:text-white'" class="px-4 py-2 border rounded font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap">
+                <i class="fa-solid fa-bolt"></i> AUTO ENGINE
+            </button>
+            <button @click="activeTab = 'overview'" :class="activeTab === 'overview' ? 'bg-cyber-green/20 text-cyber-green border-cyber-green' : 'text-gray-400 border-transparent hover:text-white'" class="px-4 py-2 border rounded font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap">
+                <i class="fa-solid fa-chart-line"></i> COMMAND CENTER
+            </button>
+            <button @click="activeTab = 'workbench'" :class="activeTab === 'workbench' ? 'bg-cyber-cyan/20 text-cyber-cyan border-cyber-cyan' : 'text-gray-400 border-transparent hover:text-white'" class="px-4 py-2 border rounded font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap">
+                <i class="fa-solid fa-sliders"></i> MANUAL MODE
+            </button>
+            <button @click="activeTab = 'pipeline'" :class="activeTab === 'pipeline' ? 'bg-cyber-amber/20 text-cyber-amber border-cyber-amber' : 'text-gray-400 border-transparent hover:text-white'" class="px-4 py-2 border rounded font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap">
+                <i class="fa-solid fa-gears"></i> AUTOMATED PIPELINE
+            </button>
+            <button @click="activeTab = 'dataset'" :class="activeTab === 'dataset' ? 'bg-cyber-purple/25 text-cyber-purple border-cyber-purple' : 'text-gray-400 border-transparent hover:text-white'" class="px-4 py-2 border rounded font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap">
+                <i class="fa-solid fa-database"></i> DATASET EXPLORER
+            </button>
+            <button @click="activeTab = 'terminal'" :class="activeTab === 'terminal' ? 'bg-cyber-green/20 text-cyber-green border-cyber-green' : 'text-gray-400 border-transparent hover:text-white'" class="px-4 py-2 border rounded font-bold text-sm flex items-center gap-2 transition-all whitespace-nowrap">
+                <i class="fa-solid fa-code"></i> HACKER CLI
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6">
+
+        <!-- TAB 0: UNIFIED AUTO ENGINE -->
+        <section x-show="activeTab === 'auto'" class="space-y-6">
+            <div class="bg-cyber-panel border border-cyber-cyan/40 p-5 md:p-6 rounded neon-glow-cyan space-y-5">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+                    <div>
+                        <h2 class="text-xl md:text-2xl font-bold text-cyber-cyan text-glow-cyan flex items-center gap-2">
+                            <i class="fa-solid fa-brain"></i> AUTONOMOUS CRYPTO ENGINE
+                        </h2>
+                        <p class="text-xs text-gray-400 mt-1">
+                            Paste <span class="text-cyber-green font-bold">ANY</span> text in one box: readable text is auto-encrypted (AES-256-GCM); unreadable text / ciphertext is auto-identified &amp; decrypted.
+                        </p>
+                    </div>
+                    <span class="text-[11px] px-2.5 py-1 rounded border border-cyber-green/50 bg-cyber-green/10 text-cyber-green font-bold">
+                        <i class="fa-solid fa-robot mr-1"></i> SMART AUTO-ROUTING
+                    </span>
+                </div>
+
+                <!-- Single Unified Input -->
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <label class="text-xs text-gray-300 font-bold tracking-wider">UNIFIED INPUT STREAM (PLAINTEXT OR CIPHERTEXT / ENCODED / HASH)</label>
+                        <div class="flex flex-wrap gap-1.5 text-[11px]">
+                            <button type="button" @click="loadAutoSample('readable')" class="px-2 py-0.5 rounded border border-cyber-cyan/50 text-cyber-cyan hover:bg-cyber-cyan/20">Plaintext</button>
+                            <button type="button" @click="loadAutoSample('b64_caesar')" class="px-2 py-0.5 rounded border border-cyber-green/50 text-cyber-green hover:bg-cyber-green/20">B64+Caesar</button>
+                            <button type="button" @click="loadAutoSample('hex')" class="px-2 py-0.5 rounded border border-cyber-green/50 text-cyber-green hover:bg-cyber-green/20">Hex</button>
+                            <button type="button" @click="loadAutoSample('morse')" class="px-2 py-0.5 rounded border border-cyber-green/50 text-cyber-green hover:bg-cyber-green/20">Morse</button>
+                            <button type="button" @click="loadAutoSample('sha256')" class="px-2 py-0.5 rounded border border-cyber-amber/50 text-cyber-amber hover:bg-cyber-amber/20">SHA-256</button>
+                            <button type="button" @click="autoForm.text = ''; autoResult = null;" class="px-2 py-0.5 rounded border border-cyber-border text-gray-400 hover:text-white">Clear</button>
+                        </div>
+                    </div>
+                    <textarea x-model="autoForm.text" rows="4" class="w-full bg-cyber-dark border border-cyber-border rounded p-3 text-cyber-green focus:border-cyber-cyan outline-none font-mono text-sm" placeholder="Type readable message to encrypt, OR paste ciphertext / Base64 / Hex / Binary / Morse / Caesar / SHA-256 hash to identify & decrypt..."></textarea>
+                </div>
+
+                <!-- Controls Row -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">OPTIONAL KEY / PASSPHRASE</label>
+                        <input type="text" x-model="autoForm.key" class="w-full bg-cyber-dark border border-cyber-border rounded p-2.5 text-cyber-amber focus:border-cyber-cyan outline-none font-mono text-sm" placeholder="Optional for encrypt; needed for AES decrypt">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">ROUTING MODE</label>
+                        <select x-model="autoForm.mode" class="w-full bg-cyber-dark border border-cyber-border rounded p-2.5 text-cyber-green focus:border-cyber-cyan outline-none font-mono text-sm">
+                            <option value="auto">AUTO-DETECT (Recommended)</option>
+                            <option value="encrypt">Force Encrypt (AES-256-GCM)</option>
+                            <option value="decrypt">Force Identify &amp; Decrypt</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">LAYERED MAX DEPTH</label>
+                        <select x-model.number="autoForm.max_depth" class="w-full bg-cyber-dark border border-cyber-border rounded p-2.5 text-cyber-green focus:border-cyber-cyan outline-none font-mono text-sm">
+                            <option value="1">Depth 1 (Single Layer)</option>
+                            <option value="2">Depth 2 (Nested, e.g. B64 + Caesar)</option>
+                            <option value="3">Depth 3 (Deep Layered)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Action Button -->
+                <button @click="runAuto()" :disabled="autoLoading" class="w-full bg-cyber-cyan/20 hover:bg-cyber-cyan/30 border border-cyber-cyan text-cyber-cyan py-3.5 rounded font-bold tracking-widest transition-all flex items-center justify-center gap-2 disabled:opacity-50">
+                    <i :class="autoLoading ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-bolt'"></i>
+                    <span x-text="autoLoading ? 'ANALYZING & EXECUTING...' : 'AUTO ANALYZE & EXECUTE'">AUTO ANALYZE &amp; EXECUTE</span>
+                </button>
+            </div>
+
+            <!-- Auto Results Panel -->
+            <template x-if="autoResult">
+                <div class="space-y-4">
+                    <!-- Decision Banner + Readability Metrics -->
+                    <div class="bg-cyber-panel border rounded p-5 space-y-4"
+                         :class="autoResult.action === 'ENCRYPT' ? 'border-cyber-cyan' : (autoResult.action === 'DECRYPT' ? 'border-cyber-green' : (autoResult.action === 'IDENTIFY_ONLY' ? 'border-cyber-amber' : 'border-cyber-red'))">
+                        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+                            <div class="flex items-center gap-3">
+                                <span class="px-3 py-1 rounded font-bold text-sm border"
+                                      :class="autoResult.action === 'ENCRYPT' ? 'bg-cyber-cyan/20 border-cyber-cyan text-cyber-cyan' : (autoResult.action === 'DECRYPT' ? 'bg-cyber-green/20 border-cyber-green text-cyber-green' : (autoResult.action === 'IDENTIFY_ONLY' ? 'bg-cyber-amber/20 border-cyber-amber text-cyber-amber' : 'bg-cyber-red/20 border-cyber-red text-cyber-red'))"
+                                      x-text="autoResult.action === 'ENCRYPT' ? 'AUTO-ENCRYPTED' : (autoResult.action === 'DECRYPT' ? 'AUTO-DECRYPTED' : (autoResult.action === 'IDENTIFY_ONLY' ? 'ONE-WAY HASH' : 'DECRYPTION FAILED'))">
+                                </span>
+                                <div>
+                                    <div class="text-sm font-bold text-white" x-text="autoResult.algorithm || 'Unknown'"></div>
+                                    <div class="text-xs text-gray-400" x-text="autoResult.detected_type"></div>
+                                </div>
+                            </div>
+                            <div class="text-xs text-gray-400">
+                                Exec: <span class="text-cyber-cyan font-bold" x-text="autoResult.execution_time_ms + ' ms'"></span>
+                            </div>
+                        </div>
+
+                        <!-- Metrics Grid -->
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                            <div class="bg-cyber-dark p-3 rounded border border-cyber-border">
+                                <div class="text-gray-400">READABILITY</div>
+                                <div class="text-lg font-bold text-cyber-green" x-text="(autoResult.readability.score * 100).toFixed(1) + '%'"></div>
+                            </div>
+                            <div class="bg-cyber-dark p-3 rounded border border-cyber-border">
+                                <div class="text-gray-400">CONFIDENCE</div>
+                                <div class="text-lg font-bold text-cyber-cyan" x-text="(autoResult.confidence * 100).toFixed(1) + '%'"></div>
+                            </div>
+                            <div class="bg-cyber-dark p-3 rounded border border-cyber-border">
+                                <div class="text-gray-400">ENTROPY</div>
+                                <div class="text-lg font-bold text-cyber-amber" x-text="autoResult.readability.details.entropy"></div>
+                            </div>
+                            <div class="bg-cyber-dark p-3 rounded border border-cyber-border">
+                                <div class="text-gray-400">DICT RATIO</div>
+                                <div class="text-lg font-bold text-white" x-text="(autoResult.readability.details.dictionary_ratio * 100).toFixed(0) + '%'"></div>
+                            </div>
+                            <div class="bg-cyber-dark p-3 rounded border border-cyber-border">
+                                <div class="text-gray-400">PRINTABLE</div>
+                                <div class="text-lg font-bold text-cyber-green" x-text="(autoResult.readability.details.printable_ratio * 100).toFixed(0) + '%'"></div>
+                            </div>
+                        </div>
+
+                        <!-- Output or Honest Reason -->
+                        <template x-if="autoResult.output">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap justify-between items-center gap-2">
+                                    <span class="text-xs font-bold tracking-wider"
+                                          :class="autoResult.action === 'ENCRYPT' ? 'text-cyber-cyan' : 'text-cyber-green'"
+                                          x-text="autoResult.action === 'ENCRYPT' ? 'CIPHERTEXT OUTPUT (BASE64):' : 'RECOVERED PLAINTEXT:'"></span>
+                                    <button type="button" @click="sendOutputBackToInput()" class="text-xs px-3 py-1 rounded border border-cyber-cyan bg-cyber-cyan/10 text-cyber-cyan hover:bg-cyber-cyan/25 font-bold">
+                                        <i class="fa-solid fa-repeat mr-1"></i> SEND TO INPUT &amp; TEST REVERSE
+                                    </button>
+                                </div>
+                                <div class="bg-black/60 border border-cyber-border p-3 rounded font-mono text-xs text-cyber-green break-all select-all" x-text="autoResult.output"></div>
+                            </div>
+                        </template>
+
+                        <template x-if="autoResult.generated_key">
+                            <div class="p-3 rounded border border-cyber-amber/50 bg-cyber-amber/10 text-xs">
+                                <span class="text-cyber-amber font-bold">GENERATED PASSPHRASE (save to decrypt):</span>
+                                <span class="text-white font-mono ml-2 select-all break-all" x-text="autoResult.generated_key"></span>
+                            </div>
+                        </template>
+
+                        <template x-if="!autoResult.output">
+                            <div class="p-3 rounded border text-xs"
+                                 :class="autoResult.action === 'IDENTIFY_ONLY' ? 'border-cyber-amber/50 bg-cyber-amber/10 text-cyber-amber' : 'border-cyber-red/50 bg-cyber-red/10 text-cyber-red'">
+                                <i class="fa-solid fa-circle-info mr-1"></i>
+                                <span x-text="autoResult.reason"></span>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Steps & Top 3 Predictions -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bg-cyber-panel border border-cyber-border p-5 rounded space-y-3">
+                            <h4 class="text-sm font-bold text-cyber-green flex items-center gap-2">
+                                <i class="fa-solid fa-list-ol"></i> EXECUTION TRACE
+                            </h4>
+                            <ol class="space-y-2 text-xs text-gray-300 font-mono list-decimal list-inside">
+                                <template x-for="(step, idx) in autoResult.steps" :key="idx">
+                                    <li class="border-b border-cyber-border/40 pb-1.5" x-text="step"></li>
+                                </template>
+                            </ol>
+                        </div>
+
+                        <div class="bg-cyber-panel border border-cyber-border p-5 rounded space-y-3">
+                            <h4 class="text-sm font-bold text-cyber-cyan flex items-center gap-2">
+                                <i class="fa-solid fa-microchip"></i> ALGORITHM IDENTIFICATION (RULES + ML)
+                            </h4>
+                            <template x-if="autoResult.top_predictions && autoResult.top_predictions.length">
+                                <div class="space-y-3">
+                                    <template x-for="pred in autoResult.top_predictions" :key="pred.algorithm">
+                                        <div>
+                                            <div class="flex justify-between text-xs mb-1">
+                                                <span class="font-bold text-white" x-text="pred.algorithm"></span>
+                                                <span class="text-cyber-cyan" x-text="(pred.confidence * 100).toFixed(1) + '%'"></span>
+                                            </div>
+                                            <div class="w-full bg-cyber-dark h-2 rounded overflow-hidden border border-cyber-border">
+                                                <div class="bg-cyber-cyan h-full transition-all duration-700" :style="`width: ${Math.min(100, pred.confidence * 100)}%`"></div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                            <template x-if="!autoResult.top_predictions || !autoResult.top_predictions.length">
+                                <div class="text-xs text-gray-500">N/A for readable text auto-encryption mode.</div>
+                            </template>
+
+                            <!-- Alternative Candidates -->
+                            <template x-if="autoResult.candidates && autoResult.candidates.length">
+                                <div class="pt-3 border-t border-cyber-border space-y-2">
+                                    <div class="text-xs font-bold text-gray-400">RANKED CANDIDATES (BY ALGORITHM)</div>
+                                    <template x-for="(cand, i) in autoResult.candidates" :key="i">
+                                        <div class="bg-cyber-dark p-2 rounded border border-cyber-border/70 text-[11px]">
+                                            <div class="flex justify-between text-cyber-green">
+                                                <span class="font-bold" x-text="cand.method"></span>
+                                                <span x-text="'Score: ' + cand.score"></span>
+                                            </div>
+                                            <div class="text-gray-300 break-all mt-1" x-text="cand.output"></div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </section>
+
+        <!-- TAB 1: COMMAND CENTER -->
+        <section x-show="activeTab === 'overview'" class="space-y-6">
+            <!-- Grid Stats -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-cyber-panel border border-cyber-border p-4 rounded neon-glow-green relative overflow-hidden">
+                    <div class="absolute right-2 top-2 text-cyber-green/20 text-4xl"><i class="fa-solid fa-database"></i></div>
+                    <div class="text-xs text-gray-400">TOTAL RECORDS</div>
+                    <div class="text-3xl font-bold text-cyber-green mt-1" x-text="stats.total_records || '20,000'">20,000</div>
+                    <div class="text-[10px] text-gray-500 mt-2">Verified cryptographic streams</div>
+                </div>
+                <div class="bg-cyber-panel border border-cyber-border p-4 rounded neon-glow-cyan relative overflow-hidden">
+                    <div class="absolute right-2 top-2 text-cyber-cyan/20 text-4xl"><i class="fa-solid fa-microchip"></i></div>
+                    <div class="text-xs text-gray-400">ACTIVE CIPHER NODES</div>
+                    <div class="text-3xl font-bold text-cyber-cyan mt-1" x-text="stats.active_nodes || '7'">7</div>
+                    <div class="text-[10px] text-gray-500 mt-2">AES, Blowfish, ChaCha20, RSA...</div>
+                </div>
+                <div class="bg-cyber-panel border border-cyber-border p-4 rounded relative overflow-hidden border-cyber-amber/50">
+                    <div class="absolute right-2 top-2 text-cyber-amber/20 text-4xl"><i class="fa-solid fa-gauge-high"></i></div>
+                    <div class="text-xs text-gray-400">SYSTEM MEMORY LOAD</div>
+                    <div class="text-3xl font-bold text-cyber-amber mt-1" x-text="stats.memory_usage || '54%'">54%</div>
+                    <div class="text-[10px] text-gray-500 mt-2">Buffer allocation stable</div>
+                </div>
+                <div class="bg-cyber-panel border border-cyber-border p-4 rounded relative overflow-hidden border-cyber-red/50">
+                    <div class="absolute right-2 top-2 text-cyber-red/20 text-4xl"><i class="fa-solid fa-network-wired"></i></div>
+                    <div class="text-xs text-gray-400">THROUGHPUT</div>
+                    <div class="text-3xl font-bold text-cyber-red mt-1" x-text="stats.network_stream || '312 KB/s'">312 KB/s</div>
+                    <div class="text-[10px] text-gray-500 mt-2">Encrypted packet relay</div>
+                </div>
+            </div>
+
+            <!-- Algorithm Distribution -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-cyber-panel border border-cyber-border p-5 rounded">
+                    <h3 class="text-lg font-bold text-cyber-cyan mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie"></i> ALGORITHM FREQUENCY DISTRIBUTION
+                    </h3>
+                    <div class="space-y-3">
+                        <template x-for="(count, algo) in stats.algorithms" :key="algo">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1">
+                                    <span class="font-bold text-white" x-text="algo">AES</span>
+                                    <span class="text-cyber-green" x-text="count + ' records'">0</span>
+                                </div>
+                                <div class="w-full bg-cyber-dark h-2 rounded overflow-hidden border border-cyber-border">
+                                    <div class="bg-cyber-green h-full transition-all duration-1000" :style="`width: ${(count / 3000) * 100}%`"></div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Quick Terminal Widget -->
+                <div class="bg-cyber-panel border border-cyber-border p-5 rounded flex flex-col">
+                    <h3 class="text-lg font-bold text-cyber-green mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-terminal"></i> LIVE DAEMON FEED
+                    </h3>
+                    <div class="flex-1 bg-cyber-dark border border-cyber-border p-3 rounded font-mono text-xs space-y-2 overflow-y-auto max-h-[300px]">
+                        <div class="text-cyber-green">[02:44:10] SECURE_HANDSHAKE: OK</div>
+                        <div class="text-cyber-cyan">[02:44:12] KEY_ROTATION: 2048-bit RSA active</div>
+                        <div class="text-gray-400">[02:44:15] ENCRYPTION_DAEMON: Batch verified</div>
+                        <div class="text-cyber-amber">[02:44:18] THREAT_ANALYSIS: Zero intrusions</div>
+                        <div class="text-cyber-green">[02:44:21] STREAM_SYNC: All nodes nominal</div>
+                    </div>
+                    <button @click="activeTab = 'auto'" class="mt-4 w-full bg-cyber-cyan/10 hover:bg-cyber-cyan/20 border border-cyber-cyan text-cyber-cyan py-2 rounded text-sm font-bold transition-all">
+                        LAUNCH AUTO ENGINE <i class="fa-solid fa-arrow-right ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: CRYPTO WORKBENCH -->
+        <section x-show="activeTab === 'workbench'" class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Encryption Card -->
+                <div class="bg-cyber-panel border border-cyber-border p-6 rounded space-y-4">
+                    <h3 class="text-xl font-bold text-cyber-cyan flex items-center gap-2">
+                        <i class="fa-solid fa-lock"></i> ENCRYPTION ENGINE
+                    </h3>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">PLAINTEXT INPUT</label>
+                        <textarea x-model="encryptForm.text" rows="4" class="w-full bg-cyber-dark border border-cyber-border rounded p-3 text-cyber-green focus:border-cyber-cyan outline-none font-mono text-sm" placeholder="Enter sensitive data to encrypt..."></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">CIPHER ALGORITHM</label>
+                        <select x-model="encryptForm.algorithm" class="w-full bg-cyber-dark border border-cyber-border rounded p-2.5 text-cyber-green focus:border-cyber-cyan outline-none font-mono text-sm">
+                            <option value="AES">AES-256 (Advanced Encryption Standard)</option>
+                            <option value="Blowfish">Blowfish-128 (Symmetric Block Cipher)</option>
+                            <option value="ChaCha20">ChaCha20 (Stream Cipher)</option>
+                            <option value="RC4">RC4 (Rivest Cipher 4)</option>
+                            <option value="SHA-256">SHA-256 (Cryptographic Hash)</option>
+                        </select>
+                    </div>
+                    <button @click="runEncrypt()" class="w-full bg-cyber-cyan/20 hover:bg-cyber-cyan/30 border border-cyber-cyan text-cyber-cyan py-3 rounded font-bold tracking-wider transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> EXECUTE ENCRYPTION
+                    </button>
+
+                    <!-- Encryption Output -->
+                    <template x-if="encryptResult">
+                        <div class="mt-4 p-4 bg-cyber-dark border border-cyber-cyan/40 rounded space-y-2">
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="text-cyber-cyan font-bold">CIPHERTEXT OUTPUT:</span>
+                                <span class="text-gray-400" x-text="encryptResult.execution_time_ms + ' ms'">0 ms</span>
+                            </div>
+                            <div class="bg-black/50 p-3 rounded font-mono text-xs text-cyber-green break-all select-all" x-text="encryptResult.ciphertext"></div>
+                            <div class="text-xs text-gray-400 mt-2">Generated Key / Nonce:</div>
+                            <div class="bg-black/50 p-2 rounded font-mono text-[11px] text-cyber-amber break-all" x-text="encryptResult.key"></div>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Decryption Card -->
+                <div class="bg-cyber-panel border border-cyber-border p-6 rounded space-y-4">
+                    <h3 class="text-xl font-bold text-cyber-green flex items-center gap-2">
+                        <i class="fa-solid fa-lock-open"></i> DECRYPTION & RECOVERY
+                    </h3>
+                    <div>
+                        <label class="block text-xs text-gray-400 mb-1">CIPHERTEXT INPUT</label>
+                        <textarea x-model="decryptForm.ciphertext" rows="4" class="w-full bg-cyber-dark border border-cyber-border rounded p-3 text-cyber-green focus:border-cyber-green outline-none font-mono text-sm" placeholder="Paste encrypted ciphertext..."></textarea>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">ALGORITHM</label>
+                            <select x-model="decryptForm.algorithm" class="w-full bg-cyber-dark border border-cyber-border rounded p-2.5 text-cyber-green focus:border-cyber-green outline-none font-mono text-sm">
+                                <option value="AES">AES-256</option>
+                                <option value="Blowfish">Blowfish-128</option>
+                                <option value="ChaCha20">ChaCha20</option>
+                                <option value="RC4">RC4</option>
+                                <option value="SHA-256">SHA-256</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">SECRET KEY / NONCE</label>
+                            <input type="text" x-model="decryptForm.key" class="w-full bg-cyber-dark border border-cyber-border rounded p-2.5 text-cyber-green focus:border-cyber-green outline-none font-mono text-sm" placeholder="Enter key...">
+                        </div>
+                    </div>
+                    <button @click="runDecrypt()" class="w-full bg-cyber-green/20 hover:bg-cyber-green/30 border border-cyber-green text-cyber-green py-3 rounded font-bold tracking-wider transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-key"></i> INITIATE DECRYPTION
+                    </button>
+
+                    <!-- Decryption Output -->
+                    <template x-if="decryptResult">
+                        <div class="mt-4 p-4 bg-cyber-dark border rounded space-y-2" :class="decryptResult.success ? 'border-cyber-green/40' : 'border-cyber-red/50'">
+                            <div class="flex justify-between items-center text-xs">
+                                <span class="font-bold" :class="decryptResult.success ? 'text-cyber-green' : 'text-cyber-red'" x-text="decryptResult.success ? 'RECOVERED PLAINTEXT:' : 'DECRYPTION FAILED:'"></span>
+                                <span class="text-gray-400" x-text="decryptResult.execution_time_ms + ' ms'">0 ms</span>
+                            </div>
+                            <div class="bg-black/50 p-3 rounded font-mono text-xs break-all select-all" :class="decryptResult.success ? 'text-cyber-cyan' : 'text-cyber-red'" x-text="decryptResult.success ? decryptResult.plaintext : (decryptResult.error || 'Decryption failed.')"></div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: AUTOMATED PIPELINE -->
+        <section x-show="activeTab === 'pipeline'" class="space-y-6">
+            <div class="bg-cyber-panel border border-cyber-border p-6 rounded space-y-6">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <h3 class="text-xl font-bold text-cyber-amber flex items-center gap-2">
+                            <i class="fa-solid fa-gears"></i> AUTOMATED ENCRYPTION DAEMON
+                        </h3>
+                        <p class="text-xs text-gray-400 mt-1">Continuous automated threat detection, key rotation, and batch encryption pipeline.</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button @click="pipelineActive = !pipelineActive" :class="pipelineActive ? 'bg-cyber-red/20 border-cyber-red text-cyber-red' : 'bg-cyber-green/20 border-cyber-green text-cyber-green'" class="px-5 py-2 border rounded font-bold text-sm transition-all flex items-center gap-2">
+                            <i :class="pipelineActive ? 'fa-solid fa-stop' : 'fa-solid fa-play'"></i>
+                            <span x-text="pipelineActive ? 'STOP PIPELINE' : 'START PIPELINE'">START PIPELINE</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pipeline Status Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-cyber-dark p-4 rounded border border-cyber-border">
+                        <div class="text-xs text-gray-400">DAEMON STATUS</div>
+                        <div class="text-lg font-bold mt-1" :class="pipelineActive ? 'text-cyber-green animate-pulse' : 'text-cyber-red'" x-text="pipelineActive ? 'ACTIVE // RUNNING' : 'STANDBY // HALTED'"></div>
+                    </div>
+                    <div class="bg-cyber-dark p-4 rounded border border-cyber-border">
+                        <div class="text-xs text-gray-400">KEY ROTATION INTERVAL</div>
+                        <div class="text-lg font-bold text-cyber-cyan mt-1">Every 300 Seconds</div>
+                    </div>
+                    <div class="bg-cyber-dark p-4 rounded border border-cyber-border">
+                        <div class="text-xs text-gray-400">AUDIT LOG INTEGRITY</div>
+                        <div class="text-lg font-bold text-cyber-amber mt-1">SHA-256 VERIFIED</div>
+                    </div>
+                </div>
+
+                <!-- Live Pipeline Logs -->
+                <div>
+                    <h4 class="text-sm font-bold text-gray-300 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-list-check"></i> REAL-TIME AUDIT TRAIL
+                    </h4>
+                    <div class="bg-cyber-dark border border-cyber-border rounded p-4 font-mono text-xs space-y-2 max-h-[350px] overflow-y-auto">
+                        <template x-for="log in pipelineLogs" :key="log.id">
+                            <div class="flex items-start gap-3 border-b border-cyber-border/50 pb-2">
+                                <span class="text-gray-500" x-text="log.timestamp"></span>
+                                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold" 
+                                      :class="log.level === 'SUCCESS' ? 'bg-cyber-green/20 text-cyber-green' : (log.level === 'WARN' ? 'bg-cyber-amber/20 text-cyber-amber' : 'bg-cyber-cyan/20 text-cyber-cyan')" 
+                                      x-text="log.level"></span>
+                                <span class="text-gray-300 flex-1" x-text="log.message"></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: DATASET EXPLORER -->
+        <section x-show="activeTab === 'dataset'" class="space-y-6">
+            <div class="bg-cyber-panel border border-cyber-border p-6 rounded space-y-4">
+                <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                    <h3 class="text-xl font-bold text-cyber-purple flex items-center gap-2">
+                        <i class="fa-solid fa-database"></i> ENHANCED CRYPTOGRAPHY DATASET
+                    </h3>
+                    <!-- Search & Filter -->
+                    <div class="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                        <input type="text" x-model="searchQuery" @input.debounce.500ms="fetchDataset()" placeholder="Search plaintext, ciphertext, key..." class="bg-cyber-dark border border-cyber-border rounded px-3 py-2 text-xs text-cyber-green focus:border-cyber-purple outline-none w-full md:w-64">
+                        <select x-model="selectedAlgorithm" @change="fetchDataset()" class="bg-cyber-dark border border-cyber-border rounded px-3 py-2 text-xs text-cyber-green focus:border-cyber-purple outline-none">
+                            <option value="ALL">All Algorithms</option>
+                            <option value="AES">AES</option>
+                            <option value="Blowfish">Blowfish</option>
+                            <option value="ChaCha20">ChaCha20</option>
+                            <option value="RC4">RC4</option>
+                            <option value="SHA-256">SHA-256</option>
+                            <option value="RSA">RSA</option>
+                            <option value="DES">DES</option>
+                            <option value="3DES">3DES</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Dataset Table -->
+                <div class="overflow-x-auto border border-cyber-border rounded">
+                    <table class="w-full text-left font-mono text-xs">
+                        <thead class="bg-cyber-dark text-gray-400 border-b border-cyber-border">
+                            <tr>
+                                <th class="p-3">ALGORITHM</th>
+                                <th class="p-3">PLAINTEXT</th>
+                                <th class="p-3">CIPHERTEXT</th>
+                                <th class="p-3">KEY / NONCE</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-cyber-border/50">
+                            <template x-for="item in datasetItems" :key="item.Ciphertext">
+                                <tr class="hover:bg-cyber-dark/50 transition-all">
+                                    <td class="p-3 font-bold text-cyber-cyan" x-text="item.Algorithm"></td>
+                                    <td class="p-3 text-gray-300 max-w-xs truncate" x-text="item.Plaintext"></td>
+                                    <td class="p-3 text-cyber-green max-w-xs truncate" x-text="item.Ciphertext"></td>
+                                    <td class="p-3 text-cyber-amber max-w-xs truncate" x-text="item.Key"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Pagination -->
+                <div class="flex justify-between items-center pt-2 text-xs text-gray-400">
+                    <div>Showing page <span class="text-white font-bold" x-text="datasetPage"></span> of dataset (<span x-text="datasetTotal"></span> total records)</div>
+                    <div class="flex gap-2">
+                        <button @click="prevPage()" :disabled="datasetPage <= 1" class="px-3 py-1 bg-cyber-dark border border-cyber-border rounded disabled:opacity-50 hover:border-cyber-purple">PREV</button>
+                        <button @click="nextPage()" class="px-3 py-1 bg-cyber-dark border border-cyber-border rounded hover:border-cyber-purple">NEXT</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: HACKER TERMINAL -->
+        <section x-show="activeTab === 'terminal'" class="space-y-4">
+            <div class="bg-cyber-panel border border-cyber-border rounded p-4 shadow-2xl">
+                <div class="flex items-center justify-between border-b border-cyber-border pb-3 mb-3">
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full bg-cyber-red"></div>
+                        <div class="w-3 h-3 rounded-full bg-cyber-amber"></div>
+                        <div class="w-3 h-3 rounded-full bg-cyber-green"></div>
+                        <span class="text-xs text-gray-400 ml-2">secure-core@root-terminal:~</span>
+                    </div>
+                    <button @click="terminalLogs = []" class="text-xs text-gray-400 hover:text-cyber-green">CLEAR</button>
+                </div>
+                <!-- Terminal Output -->
+                <div class="bg-cyber-dark border border-cyber-border rounded p-4 h-[400px] overflow-y-auto font-mono text-xs space-y-2 flex flex-col justify-end" id="terminal-output">
+                    <div class="text-cyber-green">[SYSTEM]: SECURE-CORE Terminal initialized successfully. Type 'help' for available commands.</div>
+                    <template x-for="log in terminalLogs" :key="log.id">
+                        <div :class="log.type === 'input' ? 'text-cyber-cyan' : 'text-cyber-green'" x-text="log.text"></div>
+                    </template>
+                </div>
+                <!-- Terminal Input -->
+                <div class="mt-3 flex gap-2">
+                    <span class="text-cyber-green font-bold self-center">></span>
+                    <input type="text" x-model="terminalInput" @keydown.enter="handleTerminalCommand()" placeholder="Type command (e.g. help, encrypt, status, dataset)..." class="flex-1 bg-cyber-dark border border-cyber-border rounded px-3 py-2 text-xs text-cyber-green focus:border-cyber-green outline-none font-mono">
+                    <button @click="handleTerminalCommand()" class="px-4 py-2 bg-cyber-green/20 border border-cyber-green text-cyber-green rounded text-xs font-bold hover:bg-cyber-green/30">EXECUTE</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-cyber-border bg-cyber-dark/80 py-4 px-4 text-center text-xs text-gray-500">
+        SECURE-CORE AUTOMATED ENCRYPTION & DECRYPTION SYSTEM // ALL RIGHTS RESERVED © 2026
+    </footer>
+
+    <!-- Alpine.js Application Logic -->
+    <script>
+        function dashboardApp() {
+            return {
+                activeTab: 'auto',
+                currentTime: '00:00:00',
+                stats: {},
+                autoForm: { text: '', key: '', mode: 'auto', max_depth: 2 },
+                autoResult: null,
+                autoLoading: false,
+                encryptForm: { text: '', algorithm: 'AES' },
+                encryptResult: null,
+                decryptForm: { ciphertext: '', algorithm: 'AES', key: '' },
+                decryptResult: null,
+                pipelineActive: true,
+                pipelineLogs: [],
+                datasetItems: [],
+                datasetTotal: 0,
+                datasetPage: 1,
+                searchQuery: '',
+                selectedAlgorithm: 'ALL',
+                terminalInput: '',
+                terminalLogs: [],
+
+                init() {
+                    this.updateClock();
+                    setInterval(() => this.updateClock(), 1000);
+                    this.fetchStats();
+                    this.fetchPipelineLogs();
+                    this.fetchDataset();
+
+                    // Matrix rain setup
+                    this.initMatrixRain();
+                },
+
+                updateClock() {
+                    const now = new Date();
+                    this.currentTime = now.toTimeString().split(' ')[0];
+                },
+
+                async fetchStats() {
+                    try {
+                        const res = await fetch('/api/stats');
+                        this.stats = await res.json();
+                    } catch (e) {
+                        console.error('Failed to fetch stats', e);
+                    }
+                },
+
+                async fetchPipelineLogs() {
+                    try {
+                        const res = await fetch('/api/pipeline/logs');
+                        const data = await res.json();
+                        this.pipelineLogs = data.logs;
+                    } catch (e) {
+                        console.error('Failed to fetch pipeline logs', e);
+                    }
+                },
+
+                async fetchDataset() {
+                    try {
+                        let url = `/api/dataset?page=${this.datasetPage}&limit=12`;
+                        if (this.searchQuery) url += `&q=${encodeURIComponent(this.searchQuery)}`;
+                        if (this.selectedAlgorithm && this.selectedAlgorithm !== 'ALL') url += `&algorithm=${this.selectedAlgorithm}`;
+                        const res = await fetch(url);
+                        const data = await res.json();
+                        this.datasetItems = data.items;
+                        this.datasetTotal = data.total;
+                    } catch (e) {
+                        console.error('Failed to fetch dataset', e);
+                    }
+                },
+
+                nextPage() {
+                    this.datasetPage++;
+                    this.fetchDataset();
+                },
+
+                prevPage() {
+                    if (this.datasetPage > 1) {
+                        this.datasetPage--;
+                        this.fetchDataset();
+                    }
+                },
+
+                async runAuto() {
+                    if (!this.autoForm.text.trim()) return;
+                    this.autoLoading = true;
+                    try {
+                        const res = await fetch('/api/automate', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(this.autoForm)
+                        });
+                        this.autoResult = await res.json();
+                    } catch (e) {
+                        alert('Auto engine failed: ' + e);
+                    } finally {
+                        this.autoLoading = false;
+                    }
+                },
+
+                loadAutoSample(type) {
+                    const samples = {
+                        readable: 'The quick brown fox jumps over the lazy dog.',
+                        b64_caesar: btoa('Dwwdfn dw gdzq'),
+                        hex: '48656c6c6f2073656372657420776f726c64',
+                        morse: '.... . .-.. .-.. --- / .-- --- .-. .-.. -..',
+                        sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+                    };
+                    this.autoForm.text = samples[type] || '';
+                    this.autoForm.mode = 'auto';
+                    this.autoResult = null;
+                },
+
+                sendOutputBackToInput() {
+                    if (!this.autoResult || !this.autoResult.output) return;
+                    this.autoForm.text = this.autoResult.output;
+                    if (this.autoResult.generated_key) {
+                        this.autoForm.key = this.autoResult.generated_key;
+                    }
+                    this.autoForm.mode = 'auto';
+                    this.autoResult = null;
+                },
+
+                async runEncrypt() {
+                    if (!this.encryptForm.text) return;
+                    try {
+                        const res = await fetch('/api/encrypt', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(this.encryptForm)
+                        });
+                        this.encryptResult = await res.json();
+                    } catch (e) {
+                        alert('Encryption failed: ' + e);
+                    }
+                },
+
+                async runDecrypt() {
+                    if (!this.decryptForm.ciphertext) return;
+                    try {
+                        const res = await fetch('/api/decrypt', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(this.decryptForm)
+                        });
+                        this.decryptResult = await res.json();
+                    } catch (e) {
+                        alert('Decryption failed: ' + e);
+                    }
+                },
+
+                async handleTerminalCommand() {
+                    const cmd = this.terminalInput.trim();
+                    if (!cmd) return;
+                    
+                    this.terminalLogs.push({ id: Date.now(), type: 'input', text: '> ' + cmd });
+                    const lower = cmd.toLowerCase();
+
+                    let response = '';
+                    if (lower === 'help') {
+                        response = "Available commands: help, status, auto <text>, dataset, clear";
+                    } else if (lower === 'status') {
+                        response = `SYSTEM STATUS: ONLINE | Threat Level: ${this.stats.threat_level} | Active Nodes: ${this.stats.active_nodes} | CPU: ${this.stats.cpu_load}`;
+                    } else if (lower.startsWith('auto ')) {
+                        const text = cmd.substring(5);
+                        try {
+                            const res = await fetch('/api/automate', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ text, mode: 'auto', max_depth: 2 })
+                            });
+                            const data = await res.json();
+                            response = `[${data.action}] (${data.algorithm || 'Unknown'}) -> ${data.output || data.reason}`;
+                        } catch (e) {
+                            response = `Auto error: ${e}`;
+                        }
+                    } else if (lower === 'dataset') {
+                        response = `Loaded dataset: 20,000 cryptography records across AES, Blowfish, RSA, ChaCha20, SHA-256.`;
+                    } else if (lower === 'clear') {
+                        this.terminalLogs = [];
+                        this.terminalInput = '';
+                        return;
+                    } else {
+                        response = `Command not recognized: '${cmd}'. Type 'help' for instructions.`;
+                    }
+
+                    this.terminalLogs.push({ id: Date.now() + 1, type: 'output', text: response });
+                    this.terminalInput = '';
+                },
+
+                initMatrixRain() {
+                    const canvas = document.getElementById('matrix-canvas');
+                    const ctx = canvas.getContext('2d');
+
+                    canvas.width = window.innerWidth;
+                    canvas.height = window.innerHeight;
+
+                    const chars = '01ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*()_+-=[]{}|;:,.<>?';
+                    const fontSize = 14;
+                    const columns = canvas.width / fontSize;
+                    const drops = [];
+
+                    for (let i = 0; i < columns; i++) {
+                        drops[i] = 1;
+                    }
+
+                    function draw() {
+                        ctx.fillStyle = 'rgba(3, 7, 18, 0.08)';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                        ctx.fillStyle = '#00ff66';
+                        ctx.font = fontSize + 'px monospace';
+
+                        for (let i = 0; i < drops.length; i++) {
+                            const text = chars.charAt(Math.floor(Math.random() * chars.length));
+                            ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                            if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                                drops[i] = 0;
+                            }
+                            drops[i]++;
+                        }
+                    }
+
+                    setInterval(draw, 35);
+
+                    window.addEventListener('resize', () => {
+                        canvas.width = window.innerWidth;
+                        canvas.height = window.innerHeight;
+                    });
+                }
+            }
+        }
+    </script>
+</body>
+</html>
